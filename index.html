@@ -284,6 +284,8 @@ header .bar2{display:none}.adding header .bar2{display:block;position:fixed;z-in
 }
 #view:focus{outline:none}
 
+.al label{display:grid;gap:6px;margin:14px 0;font-weight:600}.al select{min-height:48px;font-size:16px}.al p{margin:8px 0 14px}.al .foot{display:flex;flex-wrap:wrap;gap:8px}
+
 html{-webkit-text-size-adjust:100%}body{min-height:100vh;min-height:100dvh;-webkit-tap-highlight-color:transparent}
 #inst{position:fixed;inset:0;z-index:99;overflow:auto;background:linear-gradient(160deg,#2b2a63,#0b0c22);color:#fff;padding:max(28px,env(safe-area-inset-top)) 24px 110px;display:grid;justify-items:center;align-content:start;gap:14px;font-size:18px}
 #inst img{border-radius:25px;margin-top:10px}#inst h1{font-size:32px;text-align:center}#inst ol{margin:4px 0;padding:0;list-style:none;counter-reset:n;display:grid;gap:12px;max-width:420px;width:100%}#inst li{counter-increment:n;background:#ffffff1c;border-radius:14px;padding:13px 16px 13px 54px;position:relative}#inst li::before{content:counter(n);position:absolute;inset-inline-start:14px;top:12px;width:28px;height:28px;border-radius:50%;background:#ffc42e;color:#17173c;font-weight:700;display:grid;place-items:center}
@@ -1235,10 +1237,47 @@ A.ph_add=x=>{if(x.d&&!$('#q').value){$('#q').value=' on '+D(x.d).toLocaleDateStr
 A.ph_close=()=>{if(/^ on \w+ \d+$/.test($('#q').value)){$('#q').value='';hint()}ph_open(false)};
 $('#qa').addEventListener('submit',()=>{if(ph()&&!$('#q').value)ph_open(false)});document.addEventListener('keydown',ev=>{if(ev.key==='Escape')ph_open(false)});
 A.ph_today=()=>{cur=today();ph_day='do';go('today')};A.ph_calendar=()=>go(CAL.includes(view)?'month':ph_cal);A.ph_tasks=()=>go('tasks');A.ph_part=x=>{ph_day=x.v;draw()};
-const ph_more=A.more;A.more=()=>{if(!ph())return ph_more();dlg=null;const d=$('#dlg');d.innerHTML=`<div class="gal ph-menu"><div class="ghead"><h2>Menu</h2><button class="btn" data-a="close">Close</button></div>${MENU.map(([n,k])=>`<h3>${n}</h3><div>${k.map(x=>`<button data-a="${x==='themes'||x==='setup'?x:'goto'}" data-v="${x}" ${x===view?'aria-current="page"':''}><i style="background:${TINT[x]}">${ph_i(PI[x])}</i><span>${VIEWS[x]||x[0].toUpperCase()+x.slice(1)}</span></button>`).join('')}</div>`).join('')}</div>`;d.classList.remove('wide');d.open||d.showModal()};
+const ph_more=A.more;A.more=()=>{if(!ph())return ph_more();dlg=null;const d=$('#dlg');d.innerHTML=`<div class="gal ph-menu"><div class="ghead"><h2>Menu</h2><button class="btn" data-a="close">Close</button></div>${MENU.map(([n,k])=>`<h3>${n}</h3><div>${k.map(x=>`<button data-a="${['themes','setup','alerts'].includes(x)?x:'goto'}" data-v="${x}" ${x===view?'aria-current="page"':''}><i style="background:${TINT[x]}">${ph_i(PI[x])}</i><span>${VIEWS[x]||x[0].toUpperCase()+x.slice(1)}</span></button>`).join('')}</div>`).join('')}</div>`;d.classList.remove('wide');d.open||d.showModal()};
 $('#undo').setAttribute('aria-label','Undo');$('#undo').innerHTML='<span>Undo</span>'+ph_i('<path d="M8.500 5L4 9.500 8.500 14M4 9.500h10a5.500 5.500 0 0 1 0 11h-3"/>','width="24" height="24"');
 document.querySelector('[data-a=themes]').innerHTML='<span>Themes</span>'+ph_i(PI.themes,'width="24" height="24"');document.querySelector('[data-a=themes]').setAttribute('aria-label','Themes');document.querySelector('.top [data-a=setup]').classList.add('ph-off');
 const ph_lab=()=>{$('#qa label').textContent=ph()?'Add anything':'Type anything. It sorts itself.'};ph_lab();ph_mq.addEventListener('change',ph_lab);
+HOOK.phone={PI,TINT,MENU};
+HOOK.after.push(()=>{if(ph())for(const e of document.querySelectorAll('#view .empty'))if(e.textContent.includes('Type anything in the bar at the top'))e.textContent=e.textContent.replace('Type anything in the bar at the top','Tap + to add something')});
+
+}
+{ /* alerts */
+/* phone alerts: this phone scrambles each alert for itself, the sender only learns when to pass it on */
+const AL_URL='',al_ls=k=>{try{return JSON.parse(localStorage.getItem('alerts')||'{}')}catch{return{}}},al_can=()=>AL_URL&&'PushManager'in window&&'Notification'in window&&'serviceWorker'in navigator;
+let al=Object.assign({on:false,lead:10,day:'08:00',id:'',sent:''},al_ls()),al_msg='',al_t;const al_keep=()=>localStorage.setItem('alerts',JSON.stringify(al));
+const al_b=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),al_u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),al_e=s=>new TextEncoder().encode(s),al_cat=(...a)=>{const o=new Uint8Array(a.reduce((n,x)=>n+x.length,0));let i=0;for(const x of a){o.set(x,i);i+=x.length}return o};
+/* RFC 8291 with this phone's own keys */
+const al_seal=async(sub,text)=>{const pub=new Uint8Array(sub.getKey('p256dh')),auth=new Uint8Array(sub.getKey('auth')),me=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']),mine=new Uint8Array(await crypto.subtle.exportKey('raw',me.publicKey)),them=await crypto.subtle.importKey('raw',pub,{name:'ECDH',namedCurve:'P-256'},false,[]),dh=await crypto.subtle.deriveBits({name:'ECDH',public:them},me.privateKey,256),salt=crypto.getRandomValues(new Uint8Array(16));
+ const hk=async(ikm,s,info,n)=>new Uint8Array(await crypto.subtle.deriveBits({name:'HKDF',hash:'SHA-256',salt:s,info},await crypto.subtle.importKey('raw',ikm,'HKDF',false,['deriveBits']),n*8));
+ const ikm=await hk(dh,auth,al_cat(al_e('WebPush: info\0'),pub,mine),32),cek=await hk(ikm,salt,al_e('Content-Encoding: aes128gcm\0'),16),iv=await hk(ikm,salt,al_e('Content-Encoding: nonce\0'),12),d=al_e(text),pad=new Uint8Array(Math.max(1,700-d.length));pad[0]=2;
+ const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['encrypt']),al_cat(d,pad)));return al_b(al_cat(salt,new Uint8Array([0,0,16,0,65]),mine,c))};
+const al_list=()=>{const now=Date.now(),o=[],at=(d,t)=>new Date(d+'T'+t+':00').getTime(),cut=(s,n)=>s.length>n?s.slice(0,n-1)+'…':s;
+ for(let k=0;k<30;k++){const d=add(today(),k),a=dayItems(d).filter(i=>!i.ok);
+  for(const i of a)if(i.time){const w=at(d,i.time)-al.lead*6e4;if(w>now)o.push({at:w,t:cut(i.title,90),b:al.lead?`${t12(i.time)}, in ${al.lead===60?'1 hour':al.lead+' minutes'}`:'Now',d})}
+  if(al.day&&a.length&&at(d,al.day)>now)o.push({at:at(d,al.day),t:a.length===1?'1 thing planned today':a.length+' things planned today',b:cut(a.map(i=>i.title).join(', '),220),d})}
+ o.sort((x,y)=>x.at-y.at);const r=o.slice(0,190);r.push({at:at(add(today(),29),'17:00'),t:'Open Planner to keep your alerts coming',b:'It lines up the next 30 days each time you open it.',d:today()});return r};
+const al_sub=async()=>(await navigator.serviceWorker.ready).pushManager.getSubscription();
+const al_put=async(sub,jobs)=>{const js=[];for(const j of jobs)js.push({at:j.at,body:await al_seal(sub,JSON.stringify({web_push:8030,notification:{title:j.t,body:j.b,navigate:new URL('./?d='+j.d,location.href).href,silent:false}}))});const r=await fetch(AL_URL+'/d/'+al.id,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({to:sub.endpoint,jobs:js})});if(!r.ok)throw Error('sender '+r.status)};
+let al_busy=false,al_again=false;
+const al_sync=async force=>{if(!al.on||!al_can())return;if(al_busy){al_again=true;return}al_busy=true;try{const sub=await al_sub();if(!sub||Notification.permission!=='granted'){al.on=false;al.lost=true;al_keep();return}const l=al_list(),h=sub.endpoint.slice(-24)+JSON.stringify(l);if(force||h!==al.sent){await al_put(sub,l);al.sent=h;al_keep()}al_msg=''}catch(x){al_msg='Your latest changes haven\'t reached the alert service yet. Planner tries again when you open it with internet.'}finally{al_busy=false;if(al_again){al_again=false;al_sync()}}};
+HOOK.after.push(()=>{clearTimeout(al_t);al_t=setTimeout(al_sync,2500)});addEventListener('online',()=>al_sync());document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(al_t);al_sync()}});
+const al_draw=()=>{dlg=null;const d=$('#dlg'),op=(v,o)=>o.map(([k,t])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${t}</option>`).join('');
+ d.innerHTML=`<div class="gal al"><div class="ghead"><h2>Alerts</h2><button class="btn" data-a="close">Close</button></div>${al.on?`<p>Alerts are on for this phone.</p><label>Before something with a time<select id="al-lead">${op(al.lead,[[0,'When it starts'],[5,'5 minutes before'],[10,'10 minutes before'],[30,'30 minutes before'],[60,'1 hour before']])}</select></label><label>Morning list of your day<select id="al-day">${op(al.day,[['','Off'],['06:00','6am'],['07:00','7am'],['08:00','8am'],['09:00','9am'],['10:00','10am']])}</select></label><div class="foot"><button class="btn pri" data-a="al_test">Send a test alert</button><button class="btn" data-a="al_off">Turn off</button></div>`:`<p>${al.lost?'Your phone turned alerts off. Turn them on again to keep getting them.':'Get an alert before anything with a time, and a morning list of your day, even when Planner is closed.'}</p><button class="btn pri" data-a="al_on">Turn on alerts</button><p class="mut">Your phone scrambles each alert first, so the service that sends it can't read your plans.</p>`}<p role="status" id="al-msg">${al_msg}</p></div>`;d.classList.remove('wide');d.open||d.showModal()};
+const al_say=t=>{al_msg=t;const e=$('#al-msg');if(e)e.textContent=t};
+A.alerts=()=>al_draw();
+A.al_on=async()=>{try{al_say('Turning on');const ask=await Notification.requestPermission();if(ask!=='granted'){al_say('Alerts are blocked. On your iPhone, open Settings, Notifications, Planner, and turn on Allow Notifications. Then come back and try again.');return}
+ const reg=await navigator.serviceWorker.ready,k=(await(await fetch(AL_URL+'/key')).json()).key;let s=await reg.pushManager.getSubscription();if(s&&al.key!==k){await s.unsubscribe();s=null}s??=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:al_u(k)});
+ al.id||=al_b(crypto.getRandomValues(new Uint8Array(24)));al.key=k;al.on=true;al.lost=false;al.sent='';al_msg='';await al_put(s,al_list());al_keep();al_draw()}catch(x){al.on=false;al_say('That didn\'t work. Check your internet and try again.')}};
+A.al_off=async()=>{try{await fetch(AL_URL+'/d/'+al.id,{method:'DELETE'});await(await al_sub())?.unsubscribe();al.on=false;al.sent='';al_keep();al_msg='';al_draw()}catch{al_say('Couldn\'t turn alerts off. Check your internet and try again.')}};
+A.al_test=async()=>{try{const s=await al_sub(),l=al_list();await al_put(s,[{at:Date.now()+8000,t:'Planner alerts work',b:'You\'ll get these before your plans.',d:today()},...l]);al.sent=s.endpoint.slice(-24)+JSON.stringify(l);al_keep();al_say('Sent. Lock your phone now. It should pop up in about 10 seconds.')}catch{al_say('The test didn\'t go out. Check your internet and try again.')}};
+$('#dlg').addEventListener('change',e=>{if(e.target.id==='al-lead')al.lead=+e.target.value;else if(e.target.id==='al-day')al.day=e.target.value;else return;al_keep();al_sync()});
+/* menu tile and a first invitation, only once the sender exists and the phone can do it */
+if(al_can()){const{PI,TINT,MENU}=HOOK.phone;PI.alerts='<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4"/>';TINT.alerts='#ff9f7a';MENU[MENU.length-1][1].unshift('alerts')}
+{const q=new URLSearchParams(location.search).get('d');if(/^\d{4}-\d\d-\d\d$/.test(q||'')){cur=q;history.replaceState(null,'','./')}}
 
 }
 async function boot(h){if(VIEWS[location.hash.slice(1)])view=location.hash.slice(1);

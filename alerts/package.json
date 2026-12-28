@@ -1,0 +1,1 @@
+{"name":"planner-alerts","version":"1.0.0","private":true,"type":"module","description":"Sends the Planner app's alerts at the right time","scripts":{"deploy":"wrangler deploy","dev":"wrangler dev"},"devDependencies":{"wrangler":"^4.0.0"}}

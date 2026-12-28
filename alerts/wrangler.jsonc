@@ -1,0 +1,9 @@
+{
+  "name": "planner-alerts",
+  "main": "src/index.js",
+  "compatibility_date": "2026-06-01",
+  "observability": { "enabled": false },
+  "vars": { "APP": "https://aidanrubin.github.io" },
+  "durable_objects": { "bindings": [{ "name": "BOX", "class_name": "Box" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Box"] }]
+}
